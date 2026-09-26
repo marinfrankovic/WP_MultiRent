@@ -4,6 +4,17 @@ All notable changes to the MultiRent theme and MultiRent Companion plugin are do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-09-26
+
+Safe drop-in update: no settings, pages, menus, or content are changed on upgrade. Upload the new theme and companion ZIPs over the existing ones (**Replace current with uploaded**).
+
+### Changed
+- Bundled fonts are now served as WOFF2 instead of TTF: same 42 font files, identical glyphs and character coverage, about 66% smaller (8.5 MB to 2.9 MB). Pages download noticeably less font data and the theme ZIP is smaller. Font choices and appearance are unchanged.
+
+### Fixed
+- **Create Starter Pages** no longer overwrites existing choices when run again on an established site. It now keeps an existing static front page, keeps page templates already chosen on existing Home/Apartments/Contact/Local pages, and keeps existing Apartments/Contact/Local page assignments. It still creates anything that is missing, so behavior on a new site is unchanged.
+- Type-safety fixes found by static analysis (term IDs, attribute escaping). No visible change.
+
 ## [0.3.0] - 2026-07-01
 
 ### Added

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: MultiRent Companion
  * Description: End-to-end setup tools, rental unit management, amenities, and GUI settings for the Multi Apartment Rental theme.
- * Version: 0.3.0
+ * Version: 0.3.1
  * Requires at least: 6.5
  * Tested up to: 7.0
  * Requires PHP: 8.4
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MULTIRENT_COMPANION_VERSION', '0.3.0' );
+define( 'MULTIRENT_COMPANION_VERSION', '0.3.1' );
 define( 'MULTIRENT_COMPANION_FILE', __FILE__ );
 define( 'MULTIRENT_COMPANION_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MULTIRENT_COMPANION_URL', plugin_dir_url( __FILE__ ) );
@@ -87,8 +87,8 @@ function multirent_companion_migrate_legacy_amenities() {
 
 		$object_ids = get_objects_in_term( $old_term->term_id, 'rental_amenity' );
 		foreach ( $object_ids as $object_id ) {
-			wp_set_object_terms( $object_id, array( (int) $new_term->term_id ), 'rental_amenity', true );
-			wp_remove_object_terms( $object_id, (int) $old_term->term_id, 'rental_amenity' );
+			wp_set_object_terms( (int) $object_id, array( (int) $new_term->term_id ), 'rental_amenity', true );
+			wp_remove_object_terms( (int) $object_id, (int) $old_term->term_id, 'rental_amenity' );
 		}
 
 		$old_term = get_term( $old_term->term_id, 'rental_amenity' );
@@ -761,9 +761,8 @@ function multirent_companion_migrate_page_slots() {
 
 	$settings = get_option( 'multirent_settings', array() );
 	$settings = is_array( $settings ) ? $settings : array();
-	$changed  = false;
 
-	$changed = multirent_companion_copy_setting_if_unset( $settings, 'apartment_page_1_id', 'apartments_page_id' ) || $changed;
+	$changed = multirent_companion_copy_setting_if_unset( $settings, 'apartment_page_1_id', 'apartments_page_id' );
 	$changed = multirent_companion_copy_setting_if_unset( $settings, 'apartment_page_1_enabled', 'show_apartments_page' ) || $changed;
 	$changed = multirent_companion_copy_setting_if_unset( $settings, 'apartment_page_1_button_label', 'hero_button_text' ) || $changed;
 	if ( empty( $settings['apartment_page_1_template'] ) ) {
@@ -1114,7 +1113,7 @@ function multirent_companion_gallery_media_field( $field_name, $attachment_ids )
 				<?php foreach ( $ids as $attachment_id ) : ?>
 					<?php $image_url = wp_get_attachment_image_url( $attachment_id, 'thumbnail' ); ?>
 					<?php if ( $image_url ) : ?>
-						<div class="multirent-gallery-preview-item" data-multirent-gallery-item data-attachment-id="<?php echo esc_attr( $attachment_id ); ?>">
+						<div class="multirent-gallery-preview-item" data-multirent-gallery-item data-attachment-id="<?php echo esc_attr( (string) $attachment_id ); ?>">
 							<img src="<?php echo esc_url( $image_url ); ?>" alt="">
 							<div class="multirent-gallery-preview-actions">
 								<button type="button" class="button button-small" data-multirent-gallery-move="up"><?php esc_html_e( 'Move up', 'multirent-companion' ); ?></button>
@@ -1155,7 +1154,7 @@ function multirent_companion_page_select_field( $role, $field_name, $selected_pa
 	?>
 	<select name="<?php echo esc_attr( $field_name ); ?>" id="multirent-<?php echo esc_attr( $role ); ?>-page-id">
 		<?php foreach ( $pages as $page ) : ?>
-			<option value="<?php echo esc_attr( $page->ID ); ?>" <?php selected( absint( $selected_page_id ), $page->ID ); ?>><?php echo esc_html( $page->post_title . ' (#' . $page->ID . ')' ); ?></option>
+			<option value="<?php echo esc_attr( (string) $page->ID ); ?>" <?php selected( absint( $selected_page_id ), $page->ID ); ?>><?php echo esc_html( $page->post_title . ' (#' . $page->ID . ')' ); ?></option>
 		<?php endforeach; ?>
 	</select>
 	<?php
@@ -1654,7 +1653,8 @@ function multirent_companion_create_starter_site() {
 
 	$page_ids = array();
 	foreach ( $pages as $title => $page_data ) {
-		$page = multirent_companion_get_page_by_title( $title );
+		$page    = multirent_companion_get_page_by_title( $title );
+		$created = false;
 		if ( ! $page ) {
 			$page_id = wp_insert_post(
 				array(
@@ -1665,17 +1665,21 @@ function multirent_companion_create_starter_site() {
 					'post_content' => $page_data['content'],
 				)
 			);
+			$created = true;
 		} else {
 			$page_id = $page->ID;
 		}
 
 		if ( $page_id && ! is_wp_error( $page_id ) && $page_data['template'] ) {
-			update_post_meta( $page_id, '_wp_page_template', $page_data['template'] );
+			$current_template = get_post_meta( $page_id, '_wp_page_template', true );
+			if ( $created || '' === $current_template || 'default' === $current_template ) {
+				update_post_meta( $page_id, '_wp_page_template', $page_data['template'] );
+			}
 		}
 		$page_ids[ $title ] = $page_id;
 	}
 
-	if ( ! empty( $page_ids['Home'] ) ) {
+	if ( ! empty( $page_ids['Home'] ) && ! multirent_companion_has_static_front_page() ) {
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', $page_ids['Home'] );
 	}
@@ -1684,7 +1688,7 @@ function multirent_companion_create_starter_site() {
 	multirent_companion_ensure_starter_units( 4 );
 
 	$settings = multirent_companion_settings();
-	if ( ! empty( $page_ids['Apartments'] ) ) {
+	if ( ! empty( $page_ids['Apartments'] ) && ! multirent_companion_is_valid_page_id( $settings['apartment_page_1_id'] ?? '' ) ) {
 		$settings['apartments_page_id']            = (string) absint( $page_ids['Apartments'] );
 		$settings['apartment_page_1_id']           = (string) absint( $page_ids['Apartments'] );
 		$settings['apartment_page_1_enabled']      = '1';
@@ -1692,7 +1696,7 @@ function multirent_companion_create_starter_site() {
 		$settings['apartment_page_1_show_menu']    = '1';
 		$settings['apartment_page_1_button_label'] = $settings['apartment_page_1_button_label'] ?: __( 'Apartments', 'multirent-companion' );
 	}
-	if ( ! empty( $page_ids['Contact'] ) ) {
+	if ( ! empty( $page_ids['Contact'] ) && ! multirent_companion_is_valid_page_id( $settings['contact_page_1_id'] ?? '' ) ) {
 		$settings['contact_page_id']             = (string) absint( $page_ids['Contact'] );
 		$settings['contact_page_1_id']           = (string) absint( $page_ids['Contact'] );
 		$settings['contact_page_1_enabled']      = '1';
@@ -1700,7 +1704,7 @@ function multirent_companion_create_starter_site() {
 		$settings['contact_page_1_show_menu']    = '1';
 		$settings['contact_page_1_button_label'] = $settings['contact_page_1_button_label'] ?: __( 'Contact', 'multirent-companion' );
 	}
-	if ( ! empty( $page_ids['Local'] ) ) {
+	if ( ! empty( $page_ids['Local'] ) && ! multirent_companion_is_valid_page_id( $settings['local_page_id'] ?? '' ) ) {
 		$settings['local_page_id'] = (string) absint( $page_ids['Local'] );
 	}
 	update_option( 'multirent_settings', $settings );
@@ -1709,6 +1713,23 @@ function multirent_companion_create_starter_site() {
 	multirent_companion_apply_top_menu( multirent_companion_settings()['menu_items'] );
 
 	flush_rewrite_rules();
+}
+
+/**
+ * Whether the site already shows an existing page as its static front page.
+ */
+function multirent_companion_has_static_front_page(): bool {
+	return 'page' === get_option( 'show_on_front' ) && multirent_companion_is_valid_page_id( get_option( 'page_on_front' ) );
+}
+
+/**
+ * Whether a stored ID points to a page that still exists (not trashed).
+ *
+ * @param mixed $page_id Stored page ID.
+ */
+function multirent_companion_is_valid_page_id( $page_id ): bool {
+	$page = get_post( absint( $page_id ) );
+	return $page instanceof WP_Post && 'page' === $page->post_type && 'trash' !== $page->post_status;
 }
 
 require_once MULTIRENT_COMPANION_DIR . 'includes/menu-builder.php';
@@ -1916,7 +1937,7 @@ function multirent_companion_page_select_any_field( $field_name, $selected_page_
 	<select name="<?php echo esc_attr( $field_name ); ?>" id="<?php echo esc_attr( $field_id ); ?>">
 		<option value="0"><?php esc_html_e( 'Select a page', 'multirent-companion' ); ?></option>
 		<?php foreach ( $pages as $page ) : ?>
-			<option value="<?php echo esc_attr( $page->ID ); ?>" <?php selected( absint( $selected_page_id ), $page->ID ); ?>><?php echo esc_html( $page->post_title . ' (#' . $page->ID . ')' ); ?></option>
+			<option value="<?php echo esc_attr( (string) $page->ID ); ?>" <?php selected( absint( $selected_page_id ), $page->ID ); ?>><?php echo esc_html( $page->post_title . ' (#' . $page->ID . ')' ); ?></option>
 		<?php endforeach; ?>
 	</select>
 	<?php
