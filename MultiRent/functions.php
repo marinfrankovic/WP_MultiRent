@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MULTIRENT_VERSION', '0.3.1' );
+define( 'MULTIRENT_VERSION', '0.3.2' );
 define( 'MULTIRENT_DIR', get_template_directory() );
 define( 'MULTIRENT_URI', get_template_directory_uri() );
 
@@ -168,7 +168,79 @@ function multirent_menu_url( $url ) {
 		return $url;
 	}
 
-	return home_url( '/' . ltrim( $url, '/' ) );
+	return multirent_resolve_plain_permalink( home_url( '/' . ltrim( $url, '/' ) ) );
+}
+
+/**
+ * With plain permalinks WordPress ignores URL paths, so map a stored path such as /villa/ to the real page, rental unit, archive, or amenity link.
+ *
+ * @param string $url Absolute URL on this site.
+ */
+function multirent_resolve_plain_permalink( $url ) {
+	static $cache = array();
+
+	if ( get_option( 'permalink_structure' ) ) {
+		return $url;
+	}
+	if ( isset( $cache[ $url ] ) ) {
+		return $cache[ $url ];
+	}
+
+	$parts     = wp_parse_url( $url );
+	$home_path = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+	$path      = isset( $parts['path'] ) ? rawurldecode( $parts['path'] ) : '';
+	if ( $home_path && str_starts_with( $path, $home_path ) ) {
+		$path = substr( $path, strlen( $home_path ) );
+	}
+	$path = trim( $path, '/' );
+
+	$target = '';
+	if ( '' !== $path && ! str_contains( $path, '.php' ) ) {
+		$unit_type = get_post_type_object( 'rental_unit' );
+		$unit_slug = ( $unit_type && ! empty( $unit_type->rewrite['slug'] ) ) ? trim( $unit_type->rewrite['slug'], '/' ) : '';
+		$page      = get_page_by_path( $path );
+
+		if ( $page ) {
+			$target = get_permalink( $page );
+		} elseif ( $unit_slug && $path === $unit_slug ) {
+			$target = (string) get_post_type_archive_link( 'rental_unit' );
+		} elseif ( $unit_slug && str_starts_with( $path, $unit_slug . '/' ) ) {
+			$unit   = get_page_by_path( substr( $path, strlen( $unit_slug ) + 1 ), OBJECT, 'rental_unit' );
+			$target = $unit ? (string) get_permalink( $unit ) : '';
+		} elseif ( str_starts_with( $path, 'amenity/' ) ) {
+			$term   = get_term_by( 'slug', sanitize_title( substr( $path, 8 ) ), 'rental_amenity' );
+			$link   = $term ? get_term_link( $term ) : '';
+			$target = is_string( $link ) ? $link : '';
+		}
+	}
+
+	if ( $target ) {
+		if ( ! empty( $parts['query'] ) ) {
+			$target .= ( str_contains( $target, '?' ) ? '&' : '?' ) . $parts['query'];
+		}
+		if ( ! empty( $parts['fragment'] ) ) {
+			$target .= '#' . $parts['fragment'];
+		}
+	} else {
+		$target = $url;
+	}
+
+	$cache[ $url ] = $target;
+	return $target;
+}
+
+/**
+ * Comparable key for a site URL: normalized path plus query (plain permalinks put the page in the query).
+ *
+ * @param string $url URL.
+ */
+function multirent_url_key( $url ) {
+	$path  = wp_parse_url( (string) $url, PHP_URL_PATH );
+	$query = wp_parse_url( (string) $url, PHP_URL_QUERY );
+	$key   = $path ? '/' . trim( (string) $path, '/' ) . '/' : '/';
+	$key   = '//' === $key ? '/' : $key;
+
+	return $query ? $key . '?' . $query : $key;
 }
 
 function multirent_menu_items() {
@@ -219,6 +291,10 @@ function multirent_menu_items() {
 }
 
 function multirent_menu_item_key( $url ) {
+	if ( ! get_option( 'permalink_structure' ) ) {
+		return multirent_url_key( $url );
+	}
+
 	$path = wp_parse_url( $url, PHP_URL_PATH );
 	if ( $path ) {
 		return '/' . trim( (string) $path, '/' ) . '/';
@@ -261,14 +337,17 @@ function multirent_hidden_menu_paths() {
 	);
 
 	$hidden_paths = array();
+	$plain        = ! get_option( 'permalink_structure' );
 	foreach ( $roles as $role ) {
 		if ( isset( $settings[ $role['show_key'] ] ) && '1' === (string) $settings[ $role['show_key'] ] ) {
 			continue;
 		}
 
-		$hidden_paths[] = $role['path'];
+		$hidden_paths[] = $plain ? multirent_url_key( multirent_resolve_plain_permalink( home_url( $role['path'] ) ) ) : $role['path'];
 		$page_id        = isset( $settings[ $role['page_id_key'] ] ) ? absint( $settings[ $role['page_id_key'] ] ) : 0;
-		if ( $page_id ) {
+		if ( $page_id && $plain ) {
+			$hidden_paths[] = multirent_url_key( get_permalink( $page_id ) );
+		} elseif ( $page_id ) {
 			$path = wp_parse_url( get_permalink( $page_id ), PHP_URL_PATH );
 			if ( $path ) {
 				$hidden_paths[] = '/' . trim( (string) $path, '/' ) . '/';
@@ -286,6 +365,11 @@ function multirent_hidden_menu_paths() {
 				continue;
 			}
 
+			if ( $plain ) {
+				$hidden_paths[] = multirent_url_key( get_permalink( $slot['page_id'] ) );
+				continue;
+			}
+
 			$path = wp_parse_url( get_permalink( $slot['page_id'] ), PHP_URL_PATH );
 			if ( $path ) {
 				$hidden_paths[] = '/' . trim( (string) $path, '/' ) . '/';
@@ -297,6 +381,10 @@ function multirent_hidden_menu_paths() {
 }
 
 function multirent_is_hidden_menu_url( $url, $hidden_paths ) {
+	if ( ! get_option( 'permalink_structure' ) ) {
+		return in_array( multirent_url_key( $url ), $hidden_paths, true );
+	}
+
 	$path = wp_parse_url( $url, PHP_URL_PATH );
 	if ( ! $path ) {
 		return false;
@@ -316,9 +404,21 @@ function multirent_normalized_url_path( $url ) {
 }
 
 function multirent_is_current_menu_item( $item ) {
+	$label = isset( $item['label'] ) ? strtolower( trim( (string) $item['label'] ) ) : '';
+
+	if ( ! get_option( 'permalink_structure' ) ) {
+		$current_url = home_url( add_query_arg( array(), $_SERVER['REQUEST_URI'] ?? '/' ) );
+		if ( multirent_url_key( $item['url'] ?? '/' ) === multirent_url_key( $current_url ) ) {
+			return true;
+		}
+		if ( is_singular( 'rental_unit' ) || is_post_type_archive( 'rental_unit' ) || is_tax( 'rental_amenity' ) ) {
+			return 'apartments' === $label || 'rentals' === $label;
+		}
+		return false;
+	}
+
 	$item_path    = multirent_normalized_url_path( $item['url'] ?? '/' );
 	$current_path = multirent_normalized_url_path( home_url( add_query_arg( array(), $_SERVER['REQUEST_URI'] ?? '/' ) ) );
-	$label        = isset( $item['label'] ) ? strtolower( trim( (string) $item['label'] ) ) : '';
 
 	if ( $item_path === $current_path ) {
 		return true;
@@ -326,6 +426,14 @@ function multirent_is_current_menu_item( $item ) {
 
 	if ( '/' !== $item_path && str_starts_with( $current_path, $item_path ) ) {
 		return true;
+	}
+
+	// Paths typed with spaces or capitals (e.g. /House Rules/) redirect to the canonical slug; match the page itself.
+	if ( '/' !== $item_path && is_page() ) {
+		$item_page = get_page_by_path( trim( rawurldecode( $item_path ), '/' ) );
+		if ( $item_page && get_queried_object_id() === (int) $item_page->ID ) {
+			return true;
+		}
 	}
 
 	if ( is_singular( 'rental_unit' ) || is_post_type_archive( 'rental_unit' ) || is_tax( 'rental_amenity' ) ) {
@@ -539,9 +647,10 @@ function multirent_hero_buttons() {
 	}
 
 	if ( ! $buttons ) {
+		$hero_url  = (string) multirent_display_option( 'hero_button_url', '#rentals' );
 		$buttons[] = array(
 			'label' => multirent_display_option( 'hero_button_text', __( 'View rentals', 'multirent' ) ),
-			'url'   => multirent_display_option( 'hero_button_url', '#rentals' ),
+			'url'   => str_starts_with( $hero_url, '/' ) ? multirent_menu_url( $hero_url ) : $hero_url,
 			'type'  => 'apartment',
 		);
 	}

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: MultiRent Companion
  * Description: End-to-end setup tools, rental unit management, amenities, and GUI settings for the Multi Apartment Rental theme.
- * Version: 0.3.1
+ * Version: 0.3.2
  * Requires at least: 6.5
  * Tested up to: 7.0
  * Requires PHP: 8.4
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MULTIRENT_COMPANION_VERSION', '0.3.1' );
+define( 'MULTIRENT_COMPANION_VERSION', '0.3.2' );
 define( 'MULTIRENT_COMPANION_FILE', __FILE__ );
 define( 'MULTIRENT_COMPANION_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MULTIRENT_COMPANION_URL', plugin_dir_url( __FILE__ ) );

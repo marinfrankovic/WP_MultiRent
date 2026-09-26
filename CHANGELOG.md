@@ -4,6 +4,14 @@ All notable changes to the MultiRent theme and MultiRent Companion plugin are do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-09-26
+
+Safe drop-in update: no settings, pages, menus, or content are changed on upgrade. Upload the new theme and companion ZIPs over the existing ones (**Replace current with uploaded**).
+
+### Fixed
+- Header menu links now work on sites using plain permalinks (Settings > Permalinks > Plain), which is common after restoring a site with a migration plugin such as All-in-One WP Migration. Previously every menu link opened the homepage and the wrong item was highlighted; links now resolve to the correct page (`?page_id=...`). Sites using pretty permalinks keep the same links.
+- Menu items whose stored path differs from the page slug (for example `/House Rules/` instead of `/house-rules/`) are now highlighted as the current page.
+
 ## [0.3.1] - 2026-09-26
 
 Safe drop-in update: no settings, pages, menus, or content are changed on upgrade. Upload the new theme and companion ZIPs over the existing ones (**Replace current with uploaded**).

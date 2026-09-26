@@ -19,7 +19,10 @@ function multirent_companion_menu_url( $url ) {
 		return $url;
 	}
 
-	return home_url( '/' . ltrim( $url, '/' ) );
+	$url = home_url( '/' . ltrim( $url, '/' ) );
+
+	// The MultiRent theme maps paths to real links when the site uses plain permalinks.
+	return function_exists( 'multirent_resolve_plain_permalink' ) ? multirent_resolve_plain_permalink( $url ) : $url;
 }
 
 function multirent_companion_parse_menu_items( $menu_items_text ) {
