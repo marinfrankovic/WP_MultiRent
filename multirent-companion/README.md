@@ -2,6 +2,10 @@
 
 MultiRent Companion is the setup and content-management plugin for the **Multi Apartment Rental** WordPress theme.
 
+## Security upgrade (0.3.3)
+
+Settings no longer publish or unpublish existing pages. Use the WordPress page editor for status changes. Saving slots does not rebuild navigation: explicitly apply the top menu, then review any legacy links in Appearance > Menus. The first administrator request runs the amenity migration; existing terms are retained.
+
 Use the [MultiRent Complete User Guide](../docs/MULTIRENT_USER_GUIDE.md) for the full site-building workflow, including installation, starter content, Website Setup, Pages & Buttons, rental units, amenities, contact pages, local pages, menus, backup, deployment, Mermaid process diagrams, and Draw.io diagram files.
 
 This README is kept only as a short plugin reference and as the source for **MultiRent Setup > Help / README** inside WordPress admin.

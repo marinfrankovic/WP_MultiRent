@@ -11,6 +11,10 @@ get_header();
 	<?php
 	while ( have_posts() ) :
 		the_post();
+		if ( post_password_required() ) {
+			the_content();
+			continue;
+		}
 		?>
 		<article <?php post_class(); ?>>
 			<section class="unit-hero">

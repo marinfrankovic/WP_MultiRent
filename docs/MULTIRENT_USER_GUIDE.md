@@ -545,7 +545,9 @@ Open **MultiRent Setup > Local Page**.
 
 ### Show Local Page
 
-Publishes or drafts the selected Local page.
+Controls inclusion in the generated navigation. Use the WordPress page editor to publish or unpublish a page. Saving settings or slots preserves existing draft, scheduled and private pages. Apply the top menu explicitly after editing slots. Existing unmarked menu links are treated as manual; remove obsolete legacy links in Appearance > Menus.
+
+Password-protected rental units show a password form instead of the guest details; listing cards omit the details as well. Public REST responses omit the protected fields. WordPress uploads still have direct file URLs: use access-controlled storage for confidential documents or images.
 
 ### Assigned Local Page
 

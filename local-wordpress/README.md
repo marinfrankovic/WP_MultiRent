@@ -19,7 +19,9 @@ Set-Location .\local-wordpress
 docker compose up -d
 ```
 
-The compose file mounts the repository source folders directly into WordPress:
+The site binds to loopback only. Set `MULTIRENT_LOCAL_PORT` to choose another host port, or `MULTIRENT_DEBUG=1` to enable debugging for a session, then recreate the web container. Debugging is off by default. Both WordPress and WP-CLI mount repository source read-only; edit on the host. Updating the checkout updates the running theme and plugin without a dashboard ZIP upload.
+
+The compose file mounts these repository folders:
 
 - `../MultiRent` becomes the active theme source folder.
 - `../multirent-companion` becomes the companion plugin source folder.

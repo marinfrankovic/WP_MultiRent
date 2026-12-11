@@ -51,30 +51,41 @@ function multirent_companion_parse_menu_items( $menu_items_text ) {
 function multirent_companion_apply_top_menu( $menu_items_text ) {
 	$items = multirent_companion_parse_menu_items( $menu_items_text );
 	$items = multirent_companion_merge_unique_menu_items( $items, multirent_companion_slot_menu_items( multirent_companion_settings() ) );
-	if ( ! $items ) {
-		return;
-	}
 	$items = multirent_companion_filter_hidden_menu_items( $items, multirent_companion_settings() );
-	if ( ! $items ) {
-		return;
-	}
 
 	$menu_name = 'MultiRent Top Menu';
 	$menu      = wp_get_nav_menu_object( $menu_name );
 	$menu_id   = $menu ? $menu->term_id : wp_create_nav_menu( $menu_name );
 	if ( is_wp_error( $menu_id ) ) {
-		return;
+		return $menu_id;
 	}
 
-	$existing_items = wp_get_nav_menu_items( $menu_id );
-	if ( $existing_items ) {
-		foreach ( $existing_items as $existing_item ) {
-			wp_delete_post( $existing_item->ID, true );
+	$existing = wp_get_nav_menu_items( $menu_id );
+	if ( false === $existing ) {
+		return new WP_Error( 'menu_read', __( 'Could not read the top menu.', 'multirent-companion' ) );
+	}
+	$matched = array();
+	$stale   = array();
+	$parents = array();
+	foreach ( $existing as $entry ) {
+		$parents[ (int) $entry->menu_item_parent ] = true;
+
+		$signature = hash( 'sha256', $entry->title . '|' . $entry->url );
+		if ( get_post_meta( $entry->ID, '_multirent_menu_signature', true ) === $signature && ! $entry->menu_item_parent && ! array_filter( (array) $entry->classes ) && ! $entry->description && ! $entry->attr_title && ! $entry->target && ! $entry->xfn ) {
+			$stale[ $entry->ID ] = true;
 		}
+		$matched[ $entry->url ][] = $entry;
 	}
 
 	foreach ( $items as $item ) {
-		wp_update_nav_menu_item(
+		$url = esc_url_raw( $item['url'] );
+		foreach ( $matched[ $url ] ?? array() as $entry ) {
+			if ( ! isset( $stale[ $entry->ID ] ) || $item['label'] === $entry->title ) {
+				unset( $stale[ $entry->ID ] );
+				continue 2;
+			}
+		}
+		$created = wp_update_nav_menu_item(
 			$menu_id,
 			0,
 			array(
@@ -84,6 +95,15 @@ function multirent_companion_apply_top_menu( $menu_items_text ) {
 				'menu-item-status' => 'publish',
 			)
 		);
+		if ( ! $created || is_wp_error( $created ) ) {
+			return new WP_Error( 'menu_create', __( 'Menu update incomplete. Existing links were retained.', 'multirent-companion' ) );
+		}
+		update_post_meta( $created, '_multirent_menu_signature', hash( 'sha256', $item['label'] . '|' . $url ) );
+	}
+	foreach ( array_keys( array_diff_key( $stale, $parents ) ) as $post_id ) {
+		if ( ! wp_delete_post( $post_id, true ) ) {
+			return new WP_Error( 'menu_delete', __( 'Could not remove a generated menu link.', 'multirent-companion' ) );
+		}
 	}
 
 	$locations            = get_theme_mod( 'nav_menu_locations', array() );

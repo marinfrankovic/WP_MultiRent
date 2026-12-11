@@ -2,7 +2,7 @@
 /**
  * Plugin Name: MultiRent Companion
  * Description: End-to-end setup tools, rental unit management, amenities, and GUI settings for the Multi Apartment Rental theme.
- * Version: 0.3.2
+ * Version: 0.3.3
  * Requires at least: 6.5
  * Tested up to: 7.0
  * Requires PHP: 8.4
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MULTIRENT_COMPANION_VERSION', '0.3.2' );
+define( 'MULTIRENT_COMPANION_VERSION', '0.3.3' );
 define( 'MULTIRENT_COMPANION_FILE', __FILE__ );
 define( 'MULTIRENT_COMPANION_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MULTIRENT_COMPANION_URL', plugin_dir_url( __FILE__ ) );
@@ -68,9 +68,10 @@ function multirent_companion_ensure_default_amenities() {
 }
 
 function multirent_companion_migrate_legacy_amenities() {
-	if ( ! taxonomy_exists( 'rental_amenity' ) ) {
+	if ( ! current_user_can( 'manage_options' ) || '1' === get_option( 'multirent_amenity_migration' ) || ! taxonomy_exists( 'rental_amenity' ) ) {
 		return;
 	}
+	multirent_companion_ensure_default_amenities();
 
 	$legacy_map = array(
 		'wi-fi'            => 'wifi',
@@ -81,28 +82,25 @@ function multirent_companion_migrate_legacy_amenities() {
 		$old_term = get_term_by( 'slug', $old_slug, 'rental_amenity' );
 		$new_term = get_term_by( 'slug', $new_slug, 'rental_amenity' );
 
-		if ( ! $old_term || ! $new_term ) {
+		if ( ! $old_term ) {
 			continue;
+		}
+		if ( ! $new_term ) {
+			return;
 		}
 
 		$object_ids = get_objects_in_term( $old_term->term_id, 'rental_amenity' );
+		if ( is_wp_error( $object_ids ) ) {
+			return;
+		}
 		foreach ( $object_ids as $object_id ) {
-			wp_set_object_terms( (int) $object_id, array( (int) $new_term->term_id ), 'rental_amenity', true );
-			wp_remove_object_terms( (int) $object_id, (int) $old_term->term_id, 'rental_amenity' );
-		}
-
-		$old_term = get_term( $old_term->term_id, 'rental_amenity' );
-		if ( $old_term && ! is_wp_error( $old_term ) && 0 === (int) $old_term->count ) {
-			wp_delete_term( $old_term->term_id, 'rental_amenity' );
+			$added = wp_set_object_terms( (int) $object_id, array( (int) $new_term->term_id ), 'rental_amenity', true );
+			if ( is_wp_error( $added ) || ! $added || true !== wp_remove_object_terms( (int) $object_id, (int) $old_term->term_id, 'rental_amenity' ) ) {
+				return;
+			}
 		}
 	}
-
-	foreach ( array( 'family-friendly', 'sea-view' ) as $old_slug ) {
-		$old_term = get_term_by( 'slug', $old_slug, 'rental_amenity' );
-		if ( $old_term && 0 === (int) $old_term->count ) {
-			wp_delete_term( $old_term->term_id, 'rental_amenity' );
-		}
-	}
+	update_option( 'multirent_amenity_migration', '1' );
 }
 
 function multirent_companion_activate() {
@@ -154,8 +152,7 @@ function multirent_companion_register_content_types() {
 	);
 }
 add_action( 'init', 'multirent_companion_register_content_types' );
-add_action( 'init', 'multirent_companion_ensure_default_amenities', 20 );
-add_action( 'init', 'multirent_companion_migrate_legacy_amenities', 30 );
+add_action( 'admin_init', 'multirent_companion_migrate_legacy_amenities' );
 
 function multirent_companion_unit_fields() {
 	return array(
@@ -231,6 +228,15 @@ function multirent_companion_register_unit_meta() {
 	);
 }
 add_action( 'init', 'multirent_companion_register_unit_meta' );
+
+function multirent_companion_protect_rest_unit( $response, $post ) {
+	if ( '' !== $post->post_password && ! current_user_can( 'edit_post', $post->ID ) ) {
+		$data = array_intersect_key( $response->get_data(), array_flip( array( 'id', 'link', 'type', 'title' ) ) );
+		return new WP_REST_Response( $data, $response->get_status(), $response->get_headers() );
+	}
+	return $response;
+}
+add_filter( 'rest_prepare_rental_unit', 'multirent_companion_protect_rest_unit', 99, 2 );
 
 function multirent_companion_sanitize_gallery_image_ids( $value ) {
 	$ids = is_array( $value ) ? $value : explode( ',', (string) $value );
@@ -350,9 +356,9 @@ function multirent_companion_field_descriptions() {
 		'show_hero_section'        => esc_html__( 'Show or hide the large homepage hero section.', 'multirent-companion' ),
 		'show_intro_section'       => esc_html__( 'Show or hide the homepage introduction section.', 'multirent-companion' ),
 		'show_stats_section'       => esc_html__( 'Show or hide the homepage facts strip.', 'multirent-companion' ),
-		'show_apartments_page'     => esc_html__( 'When enabled, the Apartments page is published and kept in the generated top menu.', 'multirent-companion' ),
-		'show_contact_page'        => esc_html__( 'When enabled, the Contact page is published and kept in the generated top menu.', 'multirent-companion' ),
-		'show_local_page'          => esc_html__( 'When enabled, the Local page is published and kept in the generated top menu.', 'multirent-companion' ),
+		'show_apartments_page'     => esc_html__( 'Change publication status in the WordPress page editor.', 'multirent-companion' ),
+		'show_contact_page'        => esc_html__( 'Change publication status in the WordPress page editor.', 'multirent-companion' ),
+		'show_local_page'          => esc_html__( 'Change publication status in the WordPress page editor.', 'multirent-companion' ),
 		'contact_page_title'       => esc_html__( 'Main heading shown at the top of the Contact page.', 'multirent-companion' ),
 		'contact_page_intro'       => esc_html__( 'Intro text shown under the Contact page heading.', 'multirent-companion' ),
 		'contact_address'          => esc_html__( 'Address block shown in the contact details card. Use one line per address line.', 'multirent-companion' ),
@@ -1241,11 +1247,9 @@ function multirent_companion_handle_setup_actions() {
 	if ( in_array( $action, array( 'save_settings', 'save_page_slots', 'save_apartments_page', 'save_contact_page', 'save_local_page' ), true ) ) {
 		$settings = isset( $_POST['multirent_settings'] ) && is_array( $_POST['multirent_settings'] ) ? multirent_companion_sanitize_settings( $_POST['multirent_settings'], $scope ) : multirent_companion_settings();
 		update_option( 'multirent_settings', $settings );
-		multirent_companion_sync_optional_page_visibility( $settings );
 
 		if ( 'save_page_slots' === $action ) {
 			multirent_companion_save_slot_page_templates( $settings );
-			multirent_companion_apply_top_menu( $settings['menu_items'] );
 			add_settings_error( 'multirent_messages', 'page_slots_saved', esc_html__( 'Page and hero button settings saved.', 'multirent-companion' ), 'updated' );
 		} elseif ( 'save_apartments_page' === $action ) {
 			$template_result = isset( $_POST['multirent_apartments_template'] ) ? multirent_companion_save_apartments_page_template( $_POST['multirent_apartments_template'] ) : null;
@@ -1276,8 +1280,11 @@ function multirent_companion_handle_setup_actions() {
 	if ( 'apply_top_menu' === $action ) {
 		$settings = isset( $_POST['multirent_settings'] ) && is_array( $_POST['multirent_settings'] ) ? multirent_companion_sanitize_settings( $_POST['multirent_settings'], $scope ) : multirent_companion_settings();
 		update_option( 'multirent_settings', $settings );
-		multirent_companion_sync_optional_page_visibility( $settings );
-		multirent_companion_apply_top_menu( $settings['menu_items'] );
+		$result = multirent_companion_apply_top_menu( $settings['menu_items'] );
+		if ( is_wp_error( $result ) ) {
+			add_settings_error( 'multirent_messages', 'menu_error', $result->get_error_message(), 'error' );
+			return;
+		}
 		add_settings_error( 'multirent_messages', 'menu_applied', esc_html__( 'Top menu updated and assigned to the theme header.', 'multirent-companion' ), 'updated' );
 	}
 
@@ -1356,40 +1363,6 @@ function multirent_companion_role_page( $role, $settings = null ) {
 	$settings = is_array( $settings ) ? $settings : multirent_companion_settings();
 	$page     = multirent_companion_page_exists( isset( $settings[ $roles[ $role ]['setting_key'] ] ) ? $settings[ $roles[ $role ]['setting_key'] ] : 0 );
 	return $page ? $page : multirent_companion_get_page_by_title( $roles[ $role ]['title'] );
-}
-
-function multirent_companion_sync_optional_page_visibility( $settings = null ) {
-	$settings = is_array( $settings ) ? $settings : multirent_companion_settings();
-
-	foreach ( multirent_companion_page_roles() as $role => $role_config ) {
-		$page = multirent_companion_role_page( $role, $settings );
-		if ( ! $page ) {
-			continue;
-		}
-
-		wp_update_post(
-			array(
-				'ID'          => $page->ID,
-				'post_status' => '1' === (string) $settings[ $role_config['show_key'] ] ? 'publish' : 'draft',
-			)
-		);
-	}
-
-	foreach ( array( 'apartment', 'contact' ) as $slot_type ) {
-		foreach ( multirent_companion_page_slots( $slot_type, $settings ) as $slot ) {
-			$page = multirent_companion_page_exists( $slot['page_id'] );
-			if ( ! $page ) {
-				continue;
-			}
-
-			wp_update_post(
-				array(
-					'ID'          => $page->ID,
-					'post_status' => $slot['enabled'] ? 'publish' : 'draft',
-				)
-			);
-		}
-	}
 }
 
 function multirent_companion_save_slot_page_templates( $settings = null ) {
@@ -1709,7 +1682,6 @@ function multirent_companion_create_starter_site() {
 	}
 	update_option( 'multirent_settings', $settings );
 
-	multirent_companion_sync_optional_page_visibility( $settings );
 	multirent_companion_apply_top_menu( multirent_companion_settings()['menu_items'] );
 
 	flush_rewrite_rules();
@@ -1751,7 +1723,7 @@ function multirent_companion_render_setup_page() {
 
 		<h2><?php esc_html_e( 'Starter Content', 'multirent-companion' ); ?></h2>
 		<p><?php esc_html_e( 'Use this first on a new site to create Home, Apartments, Contact, and Local pages, assign the Apartments page, create the top menu and amenities, and add four starter rental units you can rename or replace.', 'multirent-companion' ); ?></p>
-		<p class="description"><?php esc_html_e( 'On an existing site this can set the front page, assign page templates, update the generated top menu, and publish or draft MultiRent role pages. Review the affected pages before using it outside a fresh setup.', 'multirent-companion' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Starter setup can create published pages, set the front page, assign templates and update the generated menu. Existing pages retain their publication status.', 'multirent-companion' ); ?></p>
 		<form method="post" action="" style="margin-bottom:24px;">
 			<?php wp_nonce_field( 'multirent_setup_action', 'multirent_setup_nonce' ); ?>
 			<input type="hidden" name="multirent_action" value="create_starter_site">
@@ -2185,7 +2157,7 @@ function multirent_companion_render_apartments_page() {
 				</tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Show Apartments page', 'multirent-companion' ); ?></th>
-					<td><label><input name="multirent_settings[show_apartments_page]" type="checkbox" value="1" <?php checked( $settings['show_apartments_page'], '1' ); ?>> <?php esc_html_e( 'Publish the Apartments page and allow it in the generated top menu.', 'multirent-companion' ); ?></label><?php multirent_companion_description( 'show_apartments_page' ); ?></td>
+					<td><label><input name="multirent_settings[show_apartments_page]" type="checkbox" value="1" <?php checked( $settings['show_apartments_page'], '1' ); ?>> <?php esc_html_e( 'Include Apartments in the generated menu.', 'multirent-companion' ); ?></label><?php multirent_companion_description( 'show_apartments_page' ); ?></td>
 				</tr>
 				<tr>
 					<th scope="row"><label for="multirent-apartments-template"><?php esc_html_e( 'Apartments template', 'multirent-companion' ); ?></label></th>
@@ -2249,7 +2221,7 @@ function multirent_companion_render_contact_page() {
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Contact page visibility', 'multirent-companion' ); ?></th>
 					<td>
-						<p><label><input name="multirent_settings[show_contact_page]" type="checkbox" value="1" <?php checked( $settings['show_contact_page'], '1' ); ?>> <?php esc_html_e( 'Publish Contact page and include it in the generated top menu.', 'multirent-companion' ); ?></label></p>
+						<p><label><input name="multirent_settings[show_contact_page]" type="checkbox" value="1" <?php checked( $settings['show_contact_page'], '1' ); ?>> <?php esc_html_e( 'Include Contact in the generated menu.', 'multirent-companion' ); ?></label></p>
 						<p><label><input name="multirent_settings[show_contact_details]" type="checkbox" value="1" <?php checked( $settings['show_contact_details'], '1' ); ?>> <?php esc_html_e( 'Show contact details card.', 'multirent-companion' ); ?></label></p>
 						<p><label><input name="multirent_settings[show_booking_help]" type="checkbox" value="1" <?php checked( $settings['show_booking_help'], '1' ); ?>> <?php esc_html_e( 'Show booking inquiry checklist.', 'multirent-companion' ); ?></label></p>
 						<p><label><input name="multirent_settings[show_contact_map]" type="checkbox" value="1" <?php checked( $settings['show_contact_map'], '1' ); ?>> <?php esc_html_e( 'Show map iframe.', 'multirent-companion' ); ?></label></p>
@@ -2325,7 +2297,7 @@ function multirent_companion_render_local_page() {
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Local page visibility', 'multirent-companion' ); ?></th>
 					<td>
-						<p><label><input name="multirent_settings[show_local_page]" type="checkbox" value="1" <?php checked( $settings['show_local_page'], '1' ); ?>> <?php esc_html_e( 'Publish Local page and include it in the generated top menu.', 'multirent-companion' ); ?></label></p>
+						<p><label><input name="multirent_settings[show_local_page]" type="checkbox" value="1" <?php checked( $settings['show_local_page'], '1' ); ?>> <?php esc_html_e( 'Include Local in the generated menu.', 'multirent-companion' ); ?></label></p>
 						<p><label><input name="multirent_settings[show_local_guides]" type="checkbox" value="1" <?php checked( $settings['show_local_guides'], '1' ); ?>> <?php esc_html_e( 'Show guide cards.', 'multirent-companion' ); ?></label></p>
 						<p><label><input name="multirent_settings[show_local_highlights]" type="checkbox" value="1" <?php checked( $settings['show_local_highlights'], '1' ); ?>> <?php esc_html_e( 'Show local highlights.', 'multirent-companion' ); ?></label></p>
 						<p><label><input name="multirent_settings[show_local_activities]" type="checkbox" value="1" <?php checked( $settings['show_local_activities'], '1' ); ?>> <?php esc_html_e( 'Show trips and activities.', 'multirent-companion' ); ?></label></p>

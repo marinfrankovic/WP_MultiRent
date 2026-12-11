@@ -23,17 +23,17 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8082:80"
+      - "127.0.0.1:${MULTIRENT_LOCAL_PORT:-8082}:80"
     environment:
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_USER: wordpress
       WORDPRESS_DB_PASSWORD: wordpress
       WORDPRESS_DB_NAME: wordpress
-      WORDPRESS_DEBUG: "1"
+      WORDPRESS_DEBUG: "${MULTIRENT_DEBUG:-}"
     volumes:
       - wordpress_data:/var/www/html
-      - ../MultiRent:/var/www/html/wp-content/themes/MultiRent
-      - ../multirent-companion:/var/www/html/wp-content/plugins/multirent-companion
+      - ../MultiRent:/var/www/html/wp-content/themes/MultiRent:ro
+      - ../multirent-companion:/var/www/html/wp-content/plugins/multirent-companion:ro
       - ./uploads.ini:/usr/local/etc/php/conf.d/uploads.ini:ro
 
   wpcli:
@@ -50,10 +50,10 @@ services:
       WORDPRESS_DB_NAME: wordpress
     volumes:
       - wordpress_data:/var/www/html
-      - ../MultiRent:/var/www/html/wp-content/themes/MultiRent
-      - ../multirent-companion:/var/www/html/wp-content/plugins/multirent-companion
+      - ../MultiRent:/var/www/html/wp-content/themes/MultiRent:ro
+      - ../multirent-companion:/var/www/html/wp-content/plugins/multirent-companion:ro
       - ./uploads.ini:/usr/local/etc/php/conf.d/uploads.ini:ro
-      - ./seed.sh:/seed.sh
+      - ./seed.sh:/seed.sh:ro
     working_dir: /var/www/html
 
 volumes:

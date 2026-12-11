@@ -5,6 +5,12 @@
  * @package MultiRent
  */
 
+if ( post_password_required() ) {
+	?>
+	<article <?php post_class( 'rental-card' ); ?>><h3><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3></article>
+	<?php
+	return;
+}
 ?>
 <article <?php post_class( 'rental-card' ); ?>>
 	<a href="<?php the_permalink(); ?>" class="rental-card-media" aria-label="<?php the_title_attribute(); ?>">

@@ -31,6 +31,9 @@ jobs:
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
 
+      - name: Audit locked dependencies
+        run: composer audit --locked
+
       - name: PHP lint (php -l)
         run: |
           find MultiRent multirent-companion -name '*.php' -print0 \
